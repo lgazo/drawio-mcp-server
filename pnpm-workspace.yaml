@@ -1,6 +1,9 @@
-onlyBuiltDependencies:
-  - esbuild
-  - unrs-resolver
+# pnpm 11: onlyBuiltDependencies was removed; every dep with an install
+# script now needs an explicit yes/no decision (strictDepBuilds default).
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true
+  spawn-sync: false
 
 packages:
   - 'packages/*'

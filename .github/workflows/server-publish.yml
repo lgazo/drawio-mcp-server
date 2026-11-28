@@ -91,6 +91,7 @@ jobs:
       - name: Publish
         # --no-git-checks: the checkout is the tag ref (detached HEAD), so
         # pnpm's publish-branch check (master|main) can never pass here.
-        run: pnpm --filter drawio-mcp-server publish --provenance --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # OIDC trusted publishing: no npm token — npm authenticates the
+        # workflow via the GitHub OIDC token (id-token: write permission).
+        # Provenance is attached automatically for public repo + package.
+        run: pnpm --filter drawio-mcp-server publish --access public --no-git-checks

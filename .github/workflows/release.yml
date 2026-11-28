@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write # the release job only bumps, commits, and tags; publishes declare their own
+  id-token: write # OIDC trusted publishing: npm validates the calling workflow, so the caller needs OIDC rights too
 
 concurrency:
   group: release
