@@ -22,6 +22,52 @@ on:
   workflow_dispatch:
 
 jobs:
+  mcp-scan:
+    name: MCP security scan (mcp-scanner)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff27f7fcc4a7b6c09 # v5
+
+      - name: Install mcp-scanner v1.3.0 (pinned, checksum-verified)
+        run: |
+          set -euo pipefail
+          version="v1.3.0"
+          base="https://github.com/devlab-group/mcp-scanner/releases/download/${version}"
+          curl -fsSLO "${base}/mcp-scanner_linux_amd64"
+          curl -fsSLO "${base}/SHA256SUMS"
+          grep " mcp-scanner_linux_amd64$" SHA256SUMS | sha256sum -c -
+          install -m 0755 mcp-scanner_linux_amd64 /usr/local/bin/mcp-scanner
+
+      - name: Scan MCP server source (non-blocking baseline)
+        # Baseline phase: produce the SARIF report and upload it, do not gate
+        # the pipeline yet. Exit 3 (scan PARTIAL / verdict UNKNOWN) is
+        # expected with this release: pnpm-lock.yaml is not a lockfile format
+        # it supports, which downgrades the verdict. Once the baseline is
+        # reviewed, switch to `--fail-on high` and let exit codes gate
+        # (2=policy violation, 3=incomplete scan, 4=scanner error).
+        run: |
+          set +e
+          mcp-scanner source packages/drawio-mcp-server \
+            --format sarif --output mcp-scanner.sarif \
+            --fail-on none
+          status=$?
+          set -e
+          echo "mcp-scanner exit code: ${status} (2=policy, 3=incomplete, 4=scanner error)"
+          test -f mcp-scanner.sarif
+          exit 0
+
+      - name: Upload SARIF to GitHub code scanning
+        if: always()
+        # Fork PRs run with a read-only token and cannot upload; that must
+        # not fail CI.
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: mcp-scanner.sarif
+
   test:
     runs-on: ubuntu-latest
     strategy:
