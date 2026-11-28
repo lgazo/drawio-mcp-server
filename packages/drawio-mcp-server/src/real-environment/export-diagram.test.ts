@@ -15,7 +15,7 @@ import {
   withVerificationScreenshot,
 } from "./assertions.js";
 import { callToolJson, callToolRaw } from "./tools.js";
-import { expectToolSuccess } from "./test-helpers.js";
+import { expectToolSuccess, unwrapToolPayload } from "./test-helpers.js";
 import type { RealEnvironmentContext } from "./types.js";
 
 type TextContent = { type: string; text?: string };
@@ -745,5 +745,136 @@ describe("real environment/export-diagram", () => {
 
     await expectNoBrowserErrors(context, "export-empty");
     await expectNoServerErrors(context, "export-empty", logCountBefore);
+  }, 180000);
+
+  it("exports a background page as SVG identically to the same page when current", async () => {
+    await resetDiagram(context);
+    context.browserMessages.length = 0;
+    const logCountBefore = context.logger.entries.length;
+
+    type PageRef = { id: string };
+    const { payload: currentPayload } = await callToolJson<{
+      success: boolean;
+      result: PageRef;
+    }>(context, "get-current-page", {});
+    expectToolSuccess(currentPayload);
+    const pageA = unwrapToolPayload<PageRef>(currentPayload);
+
+    const { payload: createdPayload } = await callToolJson<{
+      success: boolean;
+      result: PageRef;
+    }>(context, "create-page", { name: "Background Export B" });
+    expectToolSuccess(createdPayload);
+    const pageB = unwrapToolPayload<PageRef>(createdPayload);
+
+    const shapes = [
+      { page: pageA, x: 40, y: 60, width: 160, height: 80, text: "A One" },
+      { page: pageA, x: 300, y: 220, width: 120, height: 60, text: "A Two" },
+      { page: pageB, x: 10, y: 10, width: 100, height: 50, text: "B One" },
+    ];
+    for (const shape of shapes) {
+      const { payload } = await callToolJson<{ success: boolean }>(
+        context,
+        "add-rectangle",
+        {
+          target_page: { id: shape.page.id },
+          x: shape.x,
+          y: shape.y,
+          width: shape.width,
+          height: shape.height,
+          text: shape.text,
+        },
+      );
+      expectToolSuccess(payload);
+    }
+
+    const selectPage = (pageId: string) =>
+      context.page.evaluate((id) => {
+        const ui = (window as any).ui;
+        const target = ui.pages.find((entry: any) => entry.getId() === id);
+        ui.selectPage(target);
+      }, pageId);
+
+    // Make A current, zoom to 2x and scroll away from the origin.
+    await selectPage(pageA.id);
+    const liveView = await context.page.evaluate(() => {
+      const graph = (window as any).ui.editor.graph;
+      graph.zoomTo(2);
+      graph.container.scrollLeft = graph.container.scrollLeft + 180;
+      graph.container.scrollTop = graph.container.scrollTop + 120;
+      const state = graph.getViewState();
+      return {
+        scale: graph.view.scale,
+        scrollLeft: state.scrollLeft,
+        scrollTop: state.scrollTop,
+        translateX: state.translate?.x,
+      };
+    });
+    expect(liveView.scale).toBe(2);
+    expect(liveView.scrollLeft).toBeGreaterThan(0);
+    expect(liveView.scrollTop).toBeGreaterThan(0);
+
+    const exportSvg = async () => {
+      const result = await callToolRaw(context, "export-diagram", {
+        target_page: { id: pageA.id },
+        format: "svg",
+      });
+      const svg = findText(result.content as TextContent[], "<svg")?.text;
+      expect(svg).toBeDefined();
+      return svg!;
+    };
+
+    // Reference: page A exported while it is the current page.
+    const referenceSvg = await exportSvg();
+
+    // Switch to B so A's view state is saved and A becomes a background page.
+    await selectPage(pageB.id);
+    const { payload: nowCurrentPayload } = await callToolJson<{
+      success: boolean;
+      result: PageRef;
+    }>(context, "get-current-page", {});
+    expect(unwrapToolPayload<PageRef>(nowCurrentPayload).id).toBe(pageB.id);
+
+    const backgroundSvg = await exportSvg();
+
+    const describeSvg = (svg: string) =>
+      context.page.evaluate((markup) => {
+        const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+        const root = doc.documentElement;
+        const rects = Array.from(doc.querySelectorAll("rect"))
+          .map((rect) =>
+            ["x", "y", "width", "height"]
+              .map((attr) => rect.getAttribute(attr))
+              .join(","),
+          )
+          .sort();
+        return {
+          width: root.getAttribute("width"),
+          height: root.getAttribute("height"),
+          viewBox: root.getAttribute("viewBox"),
+          rects,
+        };
+      }, svg);
+
+    try {
+      expect(referenceSvg).toContain("A One");
+      expect(referenceSvg).toContain("A Two");
+      expect(backgroundSvg).toContain("A One");
+      expect(backgroundSvg).toContain("A Two");
+      expect(backgroundSvg).not.toContain("B One");
+
+      const reference = await describeSvg(referenceSvg);
+      expect(reference.rects.length).toBeGreaterThanOrEqual(2);
+      expect(await describeSvg(backgroundSvg)).toEqual(reference);
+    } finally {
+      await selectPage(pageA.id);
+    }
+
+    await expectNoBrowserErrors(context, "export-background-page");
+    await expectNoServerErrors(
+      context,
+      "export-background-page",
+      logCountBefore,
+    );
   }, 180000);
 });

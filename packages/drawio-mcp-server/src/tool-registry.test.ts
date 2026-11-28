@@ -769,6 +769,7 @@ describe("shared tool registry", () => {
         return { id: "rect-1" };
       }),
       setViewState: jest.fn(),
+      view: { revalidate: jest.fn() },
       setAdaptiveColors: jest.fn(),
       setBackgroundImage: jest.fn(),
       destroy: jest.fn(),
@@ -805,6 +806,7 @@ describe("shared tool registry", () => {
       expect(ui.selectPage).not.toHaveBeenCalled();
       expect(ui.updatePageRoot).toHaveBeenCalledWith(targetPage);
       expect(tempGraph.setViewState).toHaveBeenCalledWith(targetPage.viewState);
+      expect(tempGraph.view.revalidate).toHaveBeenCalledTimes(1);
       expect(targetPage.needsUpdate).toBe(true);
       expect(targetPage.graphModelNode).toBeNull();
       expect(targetPage.setDiagramModified).toHaveBeenCalledWith(true);
