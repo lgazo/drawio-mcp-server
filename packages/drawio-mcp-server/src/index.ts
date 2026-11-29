@@ -120,6 +120,7 @@ Options:
   --transport                    Transport type: stdio, http (default: stdio)
   --asset-path <path>            Custom path for downloaded assets
   --host <ip>                    Bind address for all servers (default: 127.0.0.1; use ::1 for IPv6 loopback)
+  --allowed-host <name>          Extra Host-header hostname allowed by the Host guards (repeatable; default: none)
   --cors-origin <origin>          Allowed browser origin for HTTP routes (repeatable; default: none)
   --allow-headerless-ws-clients   Allow WebSocket clients that send no Origin header (non-browser tooling; default: false)
   --export-dir <path>             Directory that export-diagram may write files to (default: per-OS data dir)
@@ -320,6 +321,7 @@ const WILDCARD_HOSTS = new Set(["0.0.0.0", "::"]);
 export function deriveAllowedHosts(
   host: string | undefined,
   port: number,
+  allowedHosts?: readonly string[],
 ): string[] {
   const names = ["localhost", "127.0.0.1", "[::1]"];
   if (host && !WILDCARD_HOSTS.has(host)) {
@@ -327,6 +329,11 @@ export function deriveAllowedHosts(
       host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
     if (!names.includes(form)) {
       names.push(form);
+    }
+  }
+  for (const allowed of allowedHosts ?? []) {
+    if (!names.includes(allowed)) {
+      names.push(allowed);
     }
   }
   const hosts: string[] = [];
@@ -405,16 +412,21 @@ export function hostHeaderHostname(hostHeader: string): string {
 
 /**
  * DNS-rebinding guard for the WebSocket handshake: the Host header's
- * hostname must be a loopback name or the configured bind address
- * (wildcards add nothing — there is no specific identity to allow).
+ * hostname must be a loopback name, the configured bind address
+ * (wildcards add nothing — there is no specific identity to allow),
+ * or a hostname explicitly opted in with `--allowed-host`.
  * Port is deliberately ignored; see startWebSocketServer.
  */
 export function isAllowedWebSocketHost(
   hostHeader: string,
   bindHost?: string,
+  allowedHosts?: readonly string[],
 ): boolean {
   const hostname = hostHeaderHostname(hostHeader);
   if (WS_LOOPBACK_HOSTNAMES.has(hostname)) {
+    return true;
+  }
+  if (allowedHosts?.includes(hostname)) {
     return true;
   }
   if (bindHost && !WILDCARD_HOSTS.has(bindHost)) {
@@ -441,7 +453,11 @@ function registerMcpRoute(
       // GHSA-jvqm-g5ch-jh76: reject DNS-rebind/spoofed Host headers and,
       // when a CORS allowlist is configured, browser Origins not in it.
       enableDnsRebindingProtection: true,
-      allowedHosts: deriveAllowedHosts(config.host, getBoundPort()),
+      allowedHosts: deriveAllowedHosts(
+        config.host,
+        getBoundPort(),
+        config.allowedHosts,
+      ),
       allowedOrigins: config.corsOrigins ?? [],
     });
     const server = createServer();
@@ -1093,7 +1109,8 @@ export function createDrawioMcpApp(options?: {
       const reqHost = info.req.headers.host?.toLowerCase();
       const origin = info.req.headers.origin;
       const hostOk =
-        reqHost !== undefined && isAllowedWebSocketHost(reqHost, host);
+        reqHost !== undefined &&
+        isAllowedWebSocketHost(reqHost, host, config.allowedHosts);
       const originOk =
         config.allowHeaderlessWsClients === true
           ? origin === undefined ||

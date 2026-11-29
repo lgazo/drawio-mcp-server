@@ -14,6 +14,7 @@
 | `--transport` | `DRAWIO_MCP_TRANSPORT` | 传输类型：`stdio`、`http` 或 `stdio,http` | `stdio` |
 | `--asset-path` | `DRAWIO_MCP_ASSET_PATH` | 已下载资源的自定义路径 | - |
 | `--host` | `DRAWIO_MCP_HOST` | 所有服务器端点（HTTP、WebSocket）显式使用的 IPv4 或 IPv6 绑定地址 | `127.0.0.1` |
+| `--allowed-host <name>` | `DRAWIO_MCP_ALLOWED_HOSTS` | Host 守卫在 `/mcp` 和 WebSocket 握手上额外接受的主机名（可重复；环境变量使用逗号分隔） | 无 |
 | `--cors-origin <origin>` | `DRAWIO_MCP_CORS_ORIGINS` | 允许访问 HTTP 路由和 WebSocket 握手的浏览器来源（可重复；环境变量中用逗号分隔） | 无（不发送 CORS 头） |
 | `--export-dir <path>` | `DRAWIO_MCP_EXPORT_DIR` | `export-diagram` 可写入文件的目录 | 各操作系统的数据目录 |
 | `--allow-headerless-ws-clients` | `DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS` | 允许不发送 `Origin` 头的 WebSocket 客户端（脚本、测试工具等非浏览器客户端） | 禁用 |
@@ -64,6 +65,18 @@ DRAWIO_MCP_HOST=127.0.0.1 drawio-mcp-server
 - `0.0.0.0` — 所有 IPv4 接口
 - `::1` — IPv6 环回地址（仅 localhost IPv6）
 
+### 通过 DNS 名称连接
+
+`/mcp` 和 WebSocket 握手上的 Host 守卫只接受回环名称和字面上的绑定地址，因此通过 DNS 名称访问服务器的客户端会被拒绝并返回 `403`——即使绑定为 `0.0.0.0` 也一样。`--allowed-host`（可重复）用于将指定的主机名加入允许列表：
+
+```sh
+drawio-mcp-server --host 0.0.0.0 --allowed-host myserver.lan
+# 或
+DRAWIO_MCP_ALLOWED_HOSTS=myserver.lan,other.example.com drawio-mcp-server
+```
+
+设置上述标志后，连接到 `ws://myserver.lan:3333` 的客户端即可通过 Host 检查。名称必须是纯 DNS 主机名（不带协议、端口或路径）；守卫会忽略客户端 URL 中的端口。`Origin` 策略保持不变：浏览器扩展仍然自动通过，而网页与无 Origin 头的客户端仍需按原方式配置 `--cors-origin` / `--allow-headerless-ws-clients`。所有其他主机名仍会被拒绝，因此针对未配置名称的 DNS 重绑定防护保持完整。
+
 ## CORS
 
 默认情况下，服务器不发送任何 CORS 头，因此网页无法跨域调用 HTTP 路由。`--cors-origin`（可重复）用于将指定的浏览器来源加入允许列表；列表中的每个来源都会在所有 HTTP 路由上被回显。环境变量使用逗号分隔的列表：
@@ -81,7 +94,7 @@ WebSocket 连接（浏览器扩展、插件）从不需要 CORS。
 
 ## WebSocket 握手来源策略
 
-扩展 WebSocket 桥接会校验每一个升级握手（GHSA-c583-5mg8-qmwc、GHSA-r9h6-wmq3-mvjv）：`Host` 头的主机名必须是回环名称或配置的绑定地址（防御 DNS 重绑定；忽略端口，以便开发用 HTTPS 代理等代理部署继续可用），且 `Origin` 头必须是以下之一：
+扩展 WebSocket 桥接会校验每一个升级握手（GHSA-c583-5mg8-qmwc、GHSA-r9h6-wmq3-mvjv）：`Host` 头的主机名必须是回环名称、配置的绑定地址，或是通过 `--allowed-host` 显式加入允许列表的主机名（防御 DNS 重绑定；忽略端口，以便开发用 HTTPS 代理等代理部署继续可用），且 `Origin` 头必须是以下之一：
 
 - 浏览器扩展协议（`chrome-extension:`、`moz-extension:`、`safari-web-extension:`）——自带的浏览器扩展；
 - `file:`——draw.io 桌面版插件；

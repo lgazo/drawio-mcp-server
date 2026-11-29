@@ -12,6 +12,7 @@ Every CLI flag has a matching environment variable. CLI flags take precedence ov
 | `--transport` | `DRAWIO_MCP_TRANSPORT` | Transport type: `stdio`, `http`, or `stdio,http` | `stdio` |
 | `--asset-path` | `DRAWIO_MCP_ASSET_PATH` | Custom path for downloaded assets | - |
 | `--host` | `DRAWIO_MCP_HOST` | Explicit IPv4 or IPv6 bind address for all server endpoints (HTTP, WebSocket) | `127.0.0.1` |
+| `--allowed-host <name>` | `DRAWIO_MCP_ALLOWED_HOSTS` | Extra Host-header hostname accepted by the Host guards on `/mcp` and the WebSocket handshake (repeatable; comma-separated in the env var) | none |
 | `--cors-origin <origin>` | `DRAWIO_MCP_CORS_ORIGINS` | Allowed browser origin for HTTP routes and the WebSocket handshake (repeatable; comma-separated in the env var) | none (no CORS headers) |
 | `--export-dir <path>` | `DRAWIO_MCP_EXPORT_DIR` | Directory that `export-diagram` may write files to | per-OS data dir |
 | `--allow-headerless-ws-clients` | `DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS` | Allow WebSocket clients that send no `Origin` header (non-browser tooling such as scripts and test harnesses) | disabled |
@@ -62,6 +63,18 @@ Example values:
 - `0.0.0.0` — All IPv4 interfaces
 - `::1` — IPv6 loopback (localhost IPv6 only)
 
+### Connecting via DNS names
+
+The Host guards on `/mcp` and the WebSocket handshake accept only loopback names and the literal bind address, so clients that reach the server by a DNS name are refused with `403` — even when the bind is `0.0.0.0`. `--allowed-host` (repeatable) opts specific hostnames in:
+
+```sh
+drawio-mcp-server --host 0.0.0.0 --allowed-host myserver.lan
+# or
+DRAWIO_MCP_ALLOWED_HOSTS=myserver.lan,other.example.com drawio-mcp-server
+```
+
+With the flag above, a client connecting to `ws://myserver.lan:3333` passes the Host check. Names must be plain DNS hostnames (no scheme, port, or path); the port in the client URL is ignored by the guard. The `Origin` policy is unchanged: the browser extension still passes automatically, while web pages and headerless clients need `--cors-origin` / `--allow-headerless-ws-clients` as before. Every other hostname is still refused, so DNS-rebinding protection for unconfigured names stays intact.
+
 ## CORS
 
 The server sends no CORS headers by default, so a web page cannot call the HTTP routes cross-origin. `--cors-origin` (repeatable) opts specific browser origins in; every origin in the list is echoed back on all HTTP routes. The environment variable takes a comma-separated list:
@@ -79,7 +92,7 @@ WebSocket connections (browser extension, plugin) never need CORS.
 
 ## WebSocket handshake origin policy
 
-The extension WebSocket bridge validates every upgrade handshake (GHSA-c583-5mg8-qmwc, GHSA-r9h6-wmq3-mvjv): the `Host` header's hostname must be a loopback name or the configured bind address (DNS-rebinding guard; the port is ignored so proxied setups like the dev HTTPS proxy keep working), and the `Origin` header must be one of:
+The extension WebSocket bridge validates every upgrade handshake (GHSA-c583-5mg8-qmwc, GHSA-r9h6-wmq3-mvjv): the `Host` header's hostname must be a loopback name, the configured bind address, or a hostname explicitly opted in with `--allowed-host` (DNS-rebinding guard; the port is ignored so proxied setups like the dev HTTPS proxy keep working), and the `Origin` header must be one of:
 
 - a browser extension scheme (`chrome-extension:`, `moz-extension:`, `safari-web-extension:`) — the shipped extension;
 - `file:` — the draw.io desktop plugin;

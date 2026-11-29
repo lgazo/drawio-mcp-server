@@ -19,6 +19,7 @@ export interface ServerConfig {
   readonly tlsKey?: string;
   readonly tlsDir?: string;
   corsOrigins?: string[];
+  allowedHosts?: string[];
   exportDir?: string;
   allowHeaderlessWsClients?: boolean;
 }
@@ -95,6 +96,34 @@ export const parseHttpPortValue = (
   }
 
   return port;
+};
+
+/**
+ * Parse allowed-host value - pure function
+ * Accepts a DNS hostname only: no scheme, port, or path.
+ * Lowercased so it can be compared against the lowercased
+ * Host-header hostname in the rebinding guards.
+ */
+export const parseAllowedHostValue = (
+  value: string | undefined,
+): string | Error => {
+  if (!value) {
+    return new Error("--allowed-host flag requires a hostname");
+  }
+
+  const normalized = value.trim().toLowerCase();
+  // RFC 1123 hostname: labels of letters/digits/hyphens, not starting or
+  // ending with a hyphen, at most 253 chars total. A colon, slash, or
+  // scheme would mean the user passed a URL or host:port pair instead.
+  const HOSTNAME_RE =
+    /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+  if (!HOSTNAME_RE.test(normalized)) {
+    return new Error(
+      `Invalid hostname "${value}". Must be a plain DNS hostname (no scheme, port, or path)`,
+    );
+  }
+
+  return normalized;
 };
 
 /**
@@ -266,6 +295,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
   let tlsKey: string | undefined;
   let tlsDir: string | undefined;
   let corsOriginValues: string[] | undefined;
+  let allowedHostValues: string[] | undefined;
   let exportDirValue: string | undefined;
   let allowHeaderlessWsClients = false;
 
@@ -349,6 +379,15 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
       }
 
       corsOriginValues = [...(corsOriginValues ?? []), nextValue];
+      i += 1;
+    } else if (arg === "--allowed-host") {
+      const nextValue = args[i + 1];
+
+      if (nextValue === undefined) {
+        return new Error("--allowed-host flag requires a hostname");
+      }
+
+      allowedHostValues = [...(allowedHostValues ?? []), nextValue];
       i += 1;
     } else if (arg === "--export-dir") {
       const nextValue = args[i + 1];
@@ -452,6 +491,17 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
     corsOrigins = parsed as string[];
   }
 
+  let allowedHosts: string[] | undefined;
+  if (allowedHostValues !== undefined) {
+    const parsed = allowedHostValues.map(parseAllowedHostValue);
+    for (const item of parsed) {
+      if (item instanceof Error) {
+        return item;
+      }
+    }
+    allowedHosts = parsed as string[];
+  }
+
   if (httpPortValue !== undefined) {
     const httpPort = parseHttpPortValue(httpPortValue);
     if (httpPort instanceof Error) {
@@ -509,6 +559,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
       tlsKey,
       tlsDir,
       corsOrigins,
+      allowedHosts,
       exportDir: exportDirValue,
       allowHeaderlessWsClients: allowHeaderlessWsClients || undefined,
     };
@@ -535,6 +586,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
       tlsKey,
       tlsDir,
       corsOrigins,
+      allowedHosts,
       exportDir: exportDirValue,
       allowHeaderlessWsClients: allowHeaderlessWsClients || undefined,
     };
@@ -560,6 +612,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
     tlsKey,
     tlsDir,
     corsOrigins,
+    allowedHosts,
     exportDir: exportDirValue,
     allowHeaderlessWsClients: allowHeaderlessWsClients || undefined,
   };
@@ -639,6 +692,16 @@ export const envToArgs = (env: NodeJS.ProcessEnv): string[] => {
       const trimmed = origin.trim();
       if (trimmed.length > 0) {
         out.push("--cors-origin", trimmed);
+      }
+    }
+  }
+
+  const allowedHosts = env.DRAWIO_MCP_ALLOWED_HOSTS;
+  if (allowedHosts && allowedHosts.length > 0) {
+    for (const host of allowedHosts.split(",")) {
+      const trimmed = host.trim();
+      if (trimmed.length > 0) {
+        out.push("--allowed-host", trimmed);
       }
     }
   }
