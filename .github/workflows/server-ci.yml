@@ -21,6 +21,9 @@ on:
       - 'TROUBLESHOOTING.md'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   mcp-scan:
     name: MCP security scan (mcp-scanner)

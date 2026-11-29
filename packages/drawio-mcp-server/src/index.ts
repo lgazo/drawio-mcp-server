@@ -154,7 +154,7 @@ async function checkPortAvailable(
   return new Promise((resolve) => {
     const server = createServer();
 
-    server.listen({ port, ...(host !== undefined ? { host } : {}) }, () => {
+    server.listen({ port, host: host ?? "127.0.0.1" }, () => {
       server.close(() => resolve(true));
     });
 
@@ -417,9 +417,7 @@ async function startHttpServer(
   const httpServer = serve({
     fetch: app.fetch,
     port: httpPort,
-    ...(config.host !== undefined
-      ? { hostname: config.host }
-      : { hostname: "127.0.0.1" }),
+    hostname: config.host ?? "127.0.0.1",
     ...(tlsMaterial
       ? {
           createServer: createHttpsServer,

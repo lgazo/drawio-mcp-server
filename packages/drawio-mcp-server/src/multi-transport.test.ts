@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import * as https from "node:https";
 import { Socket } from "node:net";
@@ -417,11 +417,14 @@ describe("WebSocket TLS", () => {
   });
 
   it("accepts TLS handshakes (wss)", async () => {
+    // Validate the certificate chain instead of disabling validation: the
+    // auto-generated material includes a local CA whose SANs cover loopback.
+    const ca = readFileSync(join(tlsDir, "ca.crt"), "utf8");
     await new Promise<void>((resolve, reject) => {
       const socket = tlsConnect(
-        { port: wsPort, host: "127.0.0.1", rejectUnauthorized: false },
+        { port: wsPort, host: "127.0.0.1", ca, rejectUnauthorized: true },
         () => {
-          expect(socket.authorized || !socket.authorized).toBe(true);
+          expect(socket.authorized).toBe(true);
           socket.end();
           resolve();
         },
@@ -491,6 +494,9 @@ describe("HTTP transport — TLS (https)", () => {
   });
 
   it("serves /health over HTTPS", async () => {
+    // Validate the certificate chain instead of disabling validation: the
+    // auto-generated material includes a local CA with a localhost SAN.
+    const ca = readFileSync(join(tlsDir, "ca.crt"), "utf8");
     const body = await new Promise<string>((resolve, reject) => {
       const req = https.request(
         {
@@ -498,7 +504,8 @@ describe("HTTP transport — TLS (https)", () => {
           port,
           path: "/health",
           method: "GET",
-          rejectUnauthorized: false,
+          ca,
+          rejectUnauthorized: true,
         },
         (res) => {
           expect(res.statusCode).toBe(200);
