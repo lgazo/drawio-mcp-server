@@ -743,6 +743,12 @@ function create_background_page_ui(
     tempModel.setRoot(resolvedPage.root);
 
     if (typeof tempGraph?.setViewState === "function" && resolvedPage.viewState) {
+      // setViewState assigns view.scale and view.translate without
+      // revalidating, so cell states keep scale 1 while getSvg and
+      // exportToCanvas divide by the stored scale. Revalidation is deferred
+      // to the export paths (revalidate_background_page_view below) so
+      // background mutations and other non-visual tool calls skip the
+      // full synchronous render.
       tempGraph.setViewState(resolvedPage.viewState);
     } else if (
       resolvedPage.viewState?.defaultParent &&
@@ -771,6 +777,15 @@ function create_background_page_ui(
   scopedUi.editor = Object.create(ui.editor);
   scopedUi.editor.graph = tempGraph;
   scopedUi.currentPage = resolvedPage;
+
+  if (typeof tempGraph?.view?.revalidate === "function") {
+    // Export paths call this before reading cell states so the stale
+    // scale-1 states left by setViewState get rebuilt at the stored
+    // scale and translate.
+    scopedUi.revalidate_background_page_view = () => {
+      tempGraph.view.revalidate();
+    };
+  }
 
   return {
     ui: scopedUi,
@@ -2110,6 +2125,15 @@ function export_svg(ui: any, params: SvgExportParams): ExportResult {
   const ignoreSelection = !selectionOnly && size !== "selection";
   const bg = background !== "none" ? background : null;
 
+  // Present only for background-page executions: rebuilds the temporary
+  // graph's cell states at the stored scale and translate before any
+  // visual state is read. No-op for the live current-page graph.
+  const revalidateBackgroundView = () => {
+    if (typeof ui?.revalidate_background_page_view === "function") {
+      ui.revalidate_background_page_view();
+    }
+  };
+
   if (embedXml) {
     const currentPage = size === "page" || size === "selection";
     const xml = ui.getFileData(
@@ -2122,6 +2146,13 @@ function export_svg(ui: any, params: SvgExportParams): ExportResult {
     );
     const exportGraphSession = create_page_export_graph(ui, graph, ui.currentPage);
     const renderGraph = exportGraphSession?.graph ?? graph;
+
+    // The fresh export graph renders from scale-1 states and needs no
+    // revalidation; the background tempGraph does when it is the render
+    // source (create_page_export_graph unavailable or failed).
+    if (renderGraph === graph) {
+      revalidateBackgroundView();
+    }
 
     try {
       const svgString =
@@ -2181,6 +2212,8 @@ function export_svg(ui: any, params: SvgExportParams): ExportResult {
       exportGraphSession?.cleanup();
     }
   }
+
+  revalidateBackgroundView();
 
   const svgRoot = graph.getSvg(
     bg,
@@ -2253,6 +2286,12 @@ function export_png(ui: any, params: PngExportParams): Promise<ExportResult> {
         ignoreSelection,
         size === "page" || size === "selection",
       );
+    }
+
+    // Present only for background-page executions: exportToCanvas reads
+    // cell states, which setViewState left at scale 1.
+    if (typeof ui?.revalidate_background_page_view === "function") {
+      ui.revalidate_background_page_view();
     }
 
     ui.exportToCanvas(
