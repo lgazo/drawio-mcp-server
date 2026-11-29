@@ -12,8 +12,10 @@ Let's do some Vibe Diagramming with the most wide-spread diagramming tool called
 
 ## Key Highlights
 
+- Security hardening (GHSA-c583-5mg8-qmwc / GHSA-r9h6-wmq3-mvjv): the extension WebSocket handshake validates the `Host` and `Origin` headers — cross-site pages, spoofed hosts, and the opaque `null` origin are refused with 403; headerless non-browser clients need the new `--allow-headerless-ws-clients` flag, and the new `--allowed-host` flag opts DNS names into the Host guards ![v2.6.0](https://img.shields.io/badge/v2.6.0-blue)
+- `export-diagram` revalidates the draw.io view of a page in a background tab before exporting, so exports no longer capture a stale view
 - Security hardening (GHSA-jvqm-g5ch-jh76): HTTP transport binds to `127.0.0.1` by default, emits no CORS headers unless `--cors-origin` is configured, validates `Host`/`Origin` on `/mcp`, and confines `export-diagram` writes to the export directory (`--export-dir`, XDG data dir by default) ![v2.5.0](https://img.shields.io/badge/v2.5.0-blue)
-- Browser extension UI and documentation localized to Simplified Chinese (zh-CN) ![v2.4.0](https://img.shields.io/badge/v2.4.0-blue)
+- Browser extension UI and documentation localized to Simplified Chinese (zh-CN)
 - Claude Code plugin: `/plugin marketplace add lgazo/drawio-mcp-server` then `/plugin install drawio`, with `/drawio-open` and `/drawio-status` slash commands
 - `npx drawio-mcp-server install <host>` writes the MCP config for `claude-code`, `claude-desktop`, `codex`, `zed`, `opencode`, or `all`
 - Document persistence tools: `set-document-title` and `save-document`
