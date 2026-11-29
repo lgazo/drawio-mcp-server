@@ -121,6 +121,7 @@ Options:
   --asset-path <path>            Custom path for downloaded assets
   --host <ip>                    Bind address for all servers (default: 127.0.0.1; use ::1 for IPv6 loopback)
   --cors-origin <origin>          Allowed browser origin for HTTP routes (repeatable; default: none)
+  --allow-headerless-ws-clients   Allow WebSocket clients that send no Origin header (non-browser tooling; default: false)
   --export-dir <path>             Directory that export-diagram may write files to (default: per-OS data dir)
   --logger <mode>                Logger mode: console (stderr) or mcp-server (MCP notifications/message) (default: console)
   --tls                          Enable TLS (HTTPS + WSS) on HTTP and WebSocket endpoints
@@ -336,6 +337,94 @@ export function deriveAllowedHosts(
     }
   }
   return hosts;
+}
+
+/**
+ * GHSA-c583-5mg8-qmwc / GHSA-r9h6-wmq3-mvjv: Origin policy for the extension
+ * WebSocket bridge. Browser pages must not be able to open the bridge socket
+ * (CSWSH), and neither may pages that reach it via DNS rebinding.
+ *
+ * Allowed origins: browser extension schemes (the shipped extension), `file:`
+ * (draw.io desktop plugin), loopback http(s) (the bundled editor at
+ * http://localhost:<httpPort>), and anything in `--cors-origin` (custom drawio
+ * hosting pages). Connections with no Origin header are non-browser clients;
+ * they are rejected unless `--allow-headerless-ws-clients` is set.
+ */
+const ALLOWED_WS_ORIGIN_PROTOCOLS = new Set([
+  "chrome-extension:",
+  "moz-extension:",
+  "safari-web-extension:",
+  "file:",
+]);
+
+const WS_LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function isAllowedWebSocketOrigin(
+  origin: string | undefined,
+  allowedOrigins?: string[],
+): boolean {
+  if (origin === undefined || origin === "") {
+    return false;
+  }
+  if (allowedOrigins?.includes(origin)) {
+    return true;
+  }
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    // `Origin: null` (sandboxed iframes / opaque origins) lands here.
+    return false;
+  }
+  if (url.username || url.password) {
+    return false;
+  }
+  if (ALLOWED_WS_ORIGIN_PROTOCOLS.has(url.protocol)) {
+    return true;
+  }
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    WS_LOOPBACK_HOSTNAMES.has(url.hostname)
+  );
+}
+
+/**
+ * Hostname part of a Host header, lowercased: "localhost:3333" -> "localhost",
+ * "[::1]:3333" -> "[::1]", "127.0.0.1" -> "127.0.0.1".
+ */
+export function hostHeaderHostname(hostHeader: string): string {
+  const trimmed = hostHeader.trim().toLowerCase();
+  if (trimmed.startsWith("[")) {
+    const close = trimmed.indexOf("]");
+    return close === -1 ? trimmed : trimmed.slice(0, close + 1);
+  }
+  const colon = trimmed.lastIndexOf(":");
+  // IPv6 without brackets or a plain name without a port both land here.
+  return colon === -1 ? trimmed : trimmed.slice(0, colon);
+}
+
+/**
+ * DNS-rebinding guard for the WebSocket handshake: the Host header's
+ * hostname must be a loopback name or the configured bind address
+ * (wildcards add nothing — there is no specific identity to allow).
+ * Port is deliberately ignored; see startWebSocketServer.
+ */
+export function isAllowedWebSocketHost(
+  hostHeader: string,
+  bindHost?: string,
+): boolean {
+  const hostname = hostHeaderHostname(hostHeader);
+  if (WS_LOOPBACK_HOSTNAMES.has(hostname)) {
+    return true;
+  }
+  if (bindHost && !WILDCARD_HOSTS.has(bindHost)) {
+    const form =
+      bindHost.includes(":") && !bindHost.startsWith("[")
+        ? `[${bindHost}]`
+        : bindHost;
+    return form === hostname;
+  }
+  return false;
 }
 
 function registerMcpRoute(
@@ -988,6 +1077,31 @@ export function createDrawioMcpApp(options?: {
       }
     }
 
+    // GHSA-c583-5mg8-qmwc / GHSA-r9h6-wmq3-mvjv: validate the upgrade the
+    // same way the HTTP /mcp route validates its requests — Host against
+    // the DNS-rebinding allowlist, Origin against the bridge allowlist.
+    // The Host check is hostname-based (not hostname:port): reverse
+    // proxies such as the dev Caddy terminate the browser's
+    // wss://localhost:<proxyPort> on a different upstream port, and the
+    // rebinding threat is a foreign *hostname*, not a different loopback
+    // port. Runs only once the socket is listening, so address() is
+    // populated even for ephemeral (port 0) binds.
+    const verifyClient = (
+      info: { req: { headers: { host?: string; origin?: string } } },
+      cb: (res: boolean, code?: number, message?: string) => void,
+    ) => {
+      const reqHost = info.req.headers.host?.toLowerCase();
+      const origin = info.req.headers.origin;
+      const hostOk =
+        reqHost !== undefined && isAllowedWebSocketHost(reqHost, host);
+      const originOk =
+        config.allowHeaderlessWsClients === true
+          ? origin === undefined ||
+            isAllowedWebSocketOrigin(origin, config.corsOrigins)
+          : isAllowedWebSocketOrigin(origin, config.corsOrigins);
+      cb(hostOk && originOk, 403, "Forbidden");
+    };
+
     if (tlsMaterial) {
       const httpsServer = createHttpsServer({
         cert: tlsMaterial.cert,
@@ -1012,11 +1126,12 @@ export function createDrawioMcpApp(options?: {
         );
       });
       wssHttpsServer = httpsServer;
-      wsServer = new WebSocketServer({ server: httpsServer });
+      wsServer = new WebSocketServer({ server: httpsServer, verifyClient });
     } else {
       wsServer = new WebSocketServer({
         port: extensionPort,
         host: host ?? "127.0.0.1",
+        verifyClient,
       });
     }
 

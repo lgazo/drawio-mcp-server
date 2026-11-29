@@ -20,6 +20,7 @@ export interface ServerConfig {
   readonly tlsDir?: string;
   corsOrigins?: string[];
   exportDir?: string;
+  allowHeaderlessWsClients?: boolean;
 }
 
 export type TransportType = "stdio" | "http";
@@ -266,6 +267,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
   let tlsDir: string | undefined;
   let corsOriginValues: string[] | undefined;
   let exportDirValue: string | undefined;
+  let allowHeaderlessWsClients = false;
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -357,6 +359,21 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
 
       exportDirValue = nextValue;
       i += 1;
+    } else if (arg === "--allow-headerless-ws-clients") {
+      const nextValue = args[i + 1];
+      if (
+        nextValue !== undefined &&
+        (nextValue === "false" || nextValue === "true")
+      ) {
+        allowHeaderlessWsClients = nextValue === "true";
+        i += 1;
+      } else {
+        allowHeaderlessWsClients = true;
+      }
+    } else if (arg === "--allow-headerless-ws-clients=true") {
+      allowHeaderlessWsClients = true;
+    } else if (arg === "--allow-headerless-ws-clients=false") {
+      allowHeaderlessWsClients = false;
     } else if (arg === "--logger") {
       const nextValue = args[i + 1];
 
@@ -493,6 +510,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
       tlsDir,
       corsOrigins,
       exportDir: exportDirValue,
+      allowHeaderlessWsClients: allowHeaderlessWsClients || undefined,
     };
   }
 
@@ -518,6 +536,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
       tlsDir,
       corsOrigins,
       exportDir: exportDirValue,
+      allowHeaderlessWsClients: allowHeaderlessWsClients || undefined,
     };
   }
 
@@ -542,6 +561,7 @@ export const parseConfig = (args: readonly string[]): ServerConfig | Error => {
     tlsDir,
     corsOrigins,
     exportDir: exportDirValue,
+    allowHeaderlessWsClients: allowHeaderlessWsClients || undefined,
   };
 };
 
@@ -626,6 +646,11 @@ export const envToArgs = (env: NodeJS.ProcessEnv): string[] => {
   const exportDir = env.DRAWIO_MCP_EXPORT_DIR;
   if (exportDir && exportDir.length > 0) {
     out.push("--export-dir", exportDir);
+  }
+
+  const headerlessWs = env.DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS;
+  if (headerlessWs && headerlessWs.toLowerCase() === "true") {
+    out.push("--allow-headerless-ws-clients");
   }
 
   return out;

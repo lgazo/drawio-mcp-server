@@ -225,7 +225,7 @@ describe("HTTP transport (stateless per-request)", () => {
     const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
       method: "POST",
       headers: {
-        Origin: "https://evil.example",
+        Origin: "https://attacker.example.com",
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
       },
@@ -327,7 +327,7 @@ describe("HTTP CORS policy", () => {
     const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
       method: "OPTIONS",
       headers: {
-        Origin: "https://evil.example",
+        Origin: "https://attacker.example.com",
         "Access-Control-Request-Method": "POST",
         "Access-Control-Request-Headers": "content-type",
       },
@@ -386,7 +386,7 @@ describe("HTTP CORS policy", () => {
     const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
       method: "OPTIONS",
       headers: {
-        Origin: "https://evil.example",
+        Origin: "https://attacker.example.com",
         "Access-Control-Request-Method": "POST",
       },
     });

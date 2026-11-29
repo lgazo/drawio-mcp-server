@@ -36,7 +36,11 @@ async function waitForMessage(
 }
 
 async function openClient(port: number): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://${HOST}:${port}`);
+  // GHSA-c583-5mg8-qmwc: the handshake now rejects clients without an
+  // allowed Origin, so the test client speaks as the bundled editor would.
+  const ws = new WebSocket(`ws://${HOST}:${port}`, {
+    headers: { Origin: `http://localhost:3000` },
+  });
   await new Promise<void>((resolve, reject) => {
     ws.once("open", () => resolve());
     ws.once("error", reject);
