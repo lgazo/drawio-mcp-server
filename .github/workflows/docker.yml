@@ -1,0 +1,45 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'packages/**'
+      - '.github/workflows/docker.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'packages/**'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Build the image
+        run: docker build --tag drawio-mcp-server:ci .
+
+      - name: Start the server and check /health
+        run: |
+          docker run --detach --name drawio-mcp --publish 3000:3000 drawio-mcp-server:ci \
+            node packages/drawio-mcp-server/build/index.js --transport http --host 0.0.0.0
+          for i in $(seq 1 30); do
+            curl -fs http://127.0.0.1:3000/health && exit 0
+            sleep 1
+          done
+          docker logs drawio-mcp
+          exit 1
