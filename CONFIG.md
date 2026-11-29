@@ -86,7 +86,7 @@ The extension WebSocket bridge validates every upgrade handshake (GHSA-c583-5mg8
 - a loopback `http(s)` page — the built-in editor at `http://localhost:<httpPort>`;
 - any origin configured with `--cors-origin` — e.g. `https://app.diagrams.net` when the drawio-mcp-plugin runs on a hosted drawio instance.
 
-Anything else — including a cross-site web page (`https://evil.example`) and the opaque `null` origin — is refused with `403`. Clients that send no `Origin` header at all are non-browser tooling (scripts, test harnesses); they are refused by default and allowed only with `--allow-headerless-ws-clients`.
+Anything else — including a cross-site web page (`https://attacker.example.com`) and the opaque `null` origin — is refused with `403`. Clients that send no `Origin` header at all are non-browser tooling (scripts, test harnesses); they are refused by default and allowed only with `--allow-headerless-ws-clients`.
 
 ## Export directory
 

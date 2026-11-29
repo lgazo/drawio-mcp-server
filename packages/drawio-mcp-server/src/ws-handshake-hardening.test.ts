@@ -69,8 +69,8 @@ describe("isAllowedWebSocketHost (DNS-rebinding guard)", () => {
     expect(hostHeaderHostname("LOCALHOST")).toBe("localhost");
     expect(hostHeaderHostname("127.0.0.1:3333")).toBe("127.0.0.1");
     expect(hostHeaderHostname("[::1]:3333")).toBe("[::1]");
-    expect(hostHeaderHostname("rebind.attacker.example:3333")).toBe(
-      "rebind.attacker.example",
+    expect(hostHeaderHostname("rebind.attacker.example.com:3333")).toBe(
+      "rebind.attacker.example.com",
     );
   });
 
@@ -82,8 +82,10 @@ describe("isAllowedWebSocketHost (DNS-rebinding guard)", () => {
   });
 
   test("foreign hostnames rejected (rebinding)", () => {
-    expect(isAllowedWebSocketHost("rebind.attacker.example:3333")).toBe(false);
-    expect(isAllowedWebSocketHost("evil.example")).toBe(false);
+    expect(isAllowedWebSocketHost("rebind.attacker.example.com:3333")).toBe(
+      false,
+    );
+    expect(isAllowedWebSocketHost("attacker.example.com")).toBe(false);
   });
 
   test("explicit bind host allowed; wildcard adds nothing", () => {
@@ -116,7 +118,9 @@ describe("isAllowedWebSocketOrigin (policy unit)", () => {
   });
 
   test("remote web origins rejected", () => {
-    expect(isAllowedWebSocketOrigin("https://evil.example")).toBe(false);
+    expect(isAllowedWebSocketOrigin("https://attacker.example.com")).toBe(
+      false,
+    );
     expect(isAllowedWebSocketOrigin("https://app.diagrams.net")).toBe(false);
     expect(isAllowedWebSocketOrigin("http://192.168.1.5:3000")).toBe(false);
   });
@@ -135,9 +139,9 @@ describe("isAllowedWebSocketOrigin (policy unit)", () => {
     expect(isAllowedWebSocketOrigin("https://app.diagrams.net", allowed)).toBe(
       true,
     );
-    expect(isAllowedWebSocketOrigin("https://evil.example", allowed)).toBe(
-      false,
-    );
+    expect(
+      isAllowedWebSocketOrigin("https://attacker.example.com", allowed),
+    ).toBe(false);
   });
 });
 
@@ -172,9 +176,9 @@ describe("WebSocket handshake hardening (CSWSH / DNS rebinding)", () => {
   });
 
   it("rejects a cross-site web page (CSWSH)", async () => {
-    expect(await upgradeResult(port, { Origin: "https://evil.example" })).toBe(
-      403,
-    );
+    expect(
+      await upgradeResult(port, { Origin: "https://attacker.example.com" }),
+    ).toBe(403);
   });
 
   it("rejects the opaque null origin", async () => {
@@ -188,7 +192,7 @@ describe("WebSocket handshake hardening (CSWSH / DNS rebinding)", () => {
   it("rejects a rebound DNS Host header", async () => {
     expect(
       await upgradeResult(port, {
-        Host: `rebind.attacker.example:${port}`,
+        Host: `rebind.attacker.example.com:${port}`,
       }),
     ).toBe(403);
   });
@@ -205,7 +209,7 @@ describe("WebSocket handshake hardening (CSWSH / DNS rebinding)", () => {
   it("rejects a spoofed Host despite a valid Origin", async () => {
     expect(
       await upgradeResult(port, {
-        Host: `evil.example:${port}`,
+        Host: `attacker.example.com:${port}`,
         Origin: "http://localhost:3000",
       }),
     ).toBe(403);
@@ -231,9 +235,9 @@ describe("WebSocket handshake — --allow-headerless-ws-clients", () => {
   });
 
   it("still rejects cross-site origins when opted in", async () => {
-    expect(await upgradeResult(port, { Origin: "https://evil.example" })).toBe(
-      403,
-    );
+    expect(
+      await upgradeResult(port, { Origin: "https://attacker.example.com" }),
+    ).toBe(403);
   });
 });
 
@@ -260,8 +264,8 @@ describe("WebSocket handshake — --cors-origin for plugin pages", () => {
   });
 
   it("rejects other remote origins", async () => {
-    expect(await upgradeResult(port, { Origin: "https://evil.example" })).toBe(
-      403,
-    );
+    expect(
+      await upgradeResult(port, { Origin: "https://attacker.example.com" }),
+    ).toBe(403);
   });
 });
