@@ -3,6 +3,12 @@ import { existsSync } from "node:fs";
 import type { HostAdapter, InstallOptions, McpEntry } from "./types.js";
 import { HOST_ADAPTERS } from "./hosts/index.js";
 import { atomicWrite, ensureBackup, unifiedDiff } from "./config-io.js";
+import { create_logger } from "../mcp_console_logger.js";
+
+// Separate CLI entrypoint (dispatched pre-boot from src/index.ts).
+// Diagnostics go through the console logger (stderr); only the `--print`
+// merged-config output writes to stdout directly (see AGENTS.md rule 3).
+const log = create_logger();
 
 const SUPPORTED_HOSTS = new Set([
   "claude-code",
@@ -111,9 +117,7 @@ export async function runInstall(argv: string[]): Promise<number> {
   try {
     opts = parseArgs(argv);
   } catch (err) {
-    process.stderr.write(
-      `${err instanceof Error ? err.message : String(err)}\n`,
-    );
+    log.log("error", err instanceof Error ? err.message : String(err));
     return 1;
   }
   if (opts.host === "all") {
@@ -121,7 +125,7 @@ export async function runInstall(argv: string[]): Promise<number> {
   }
   const adapter = HOST_ADAPTERS[opts.host];
   if (!adapter) {
-    process.stderr.write(`unsupported host: ${opts.host}\n`);
+    log.log("error", `unsupported host: ${opts.host}`);
     return 1;
   }
   return applySingle(adapter, opts);
@@ -133,7 +137,7 @@ async function applyAll(opts: InstallOptions): Promise<number> {
     const detect = await adapter.detect();
     const explicit = opts.configPathByHost[id];
     if (detect === "absent" && !explicit) {
-      process.stderr.write(`skip ${id}: not installed\n`);
+      log.log("info", `skip ${id}: not installed`);
       continue;
     }
     const perHostOpts: InstallOptions = {
@@ -163,21 +167,21 @@ async function applySingle(
     return 0;
   }
   if (source === next) {
-    process.stderr.write(`no change: ${target}\n`);
+    log.log("info", `no change: ${target}`);
     return 0;
   }
   const diff = unifiedDiff(source, next, target);
   if (opts.dryRun) {
-    process.stderr.write(diff);
+    log.log("info", diff.trimEnd());
     return 0;
   }
   if (existsSync(target) && !opts.yes) {
-    process.stderr.write(diff);
-    process.stderr.write(`\nRe-run with --yes to apply changes.\n`);
+    log.log("warn", diff.trimEnd());
+    log.log("warn", "Re-run with --yes to apply changes.");
     return 4;
   }
   await ensureBackup(target);
   await atomicWrite(target, next);
-  process.stderr.write(`updated: ${target}\n`);
+  log.log("info", `updated: ${target}`);
   return 0;
 }

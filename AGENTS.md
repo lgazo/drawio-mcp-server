@@ -12,12 +12,13 @@ When the `stdio` transport is active, **stdout must contain only JSON-RPC frames
    - `src/standard_console_logger.ts` — **test-only** logger (writes to stdout). Do not import from production code.
    - `src/index.ts` — only via the module-scope `fatalLog` constant. No other site in `index.ts` may use `console.*`.
    - `src/prefetch-assets.ts` — separate CLI entrypoint; instantiates `mcp_console_logger` and uses it.
+   - `src/install/index.ts` — separate CLI entrypoint (dispatched pre-boot from `src/index.ts`). Diagnostics go through `mcp_console_logger`; only the `--print` merged-config output may call `process.stdout.write` directly. No `process.stderr.write` anywhere.
    - `src/**/*.test.ts` — tests may use `console` and `standard_console_logger` freely.
 4. **Pre-boot phase.** Code that runs before `createDrawioMcpApp({ config })` returns (CLI help, config-parse failure) uses `fatalLog`. After the app exists, use `app.log` or a logger provided by dependency injection.
 5. **Two logger modes.** `--logger console` (default) writes to stderr; `--logger mcp-server` sends MCP `notifications/message` to the connected client. No other logging output channels exist; do not add raw `process.stderr.write` either — go through the logger.
 6. **Transport-mode awareness.** `src/stdio-transport-purity.test.ts` spawns the binary with `--transport stdio` and asserts every non-empty stdout line parses as JSON. This catches stdout contamination introduced by future commits.
 7. **Browser packages exempt.** `packages/drawio-mcp-extension/**` and `packages/drawio-mcp-plugin/**` execute in a browser context and may use `console.*` freely; they share no streams with the MCP server.
-8. **Lint enforcement (Biome).** `biome check src/` runs as part of `pnpm --filter drawio-mcp-server lint` and enforces `noConsole` for `src/**` with the per-file overrides matching rule 3. Biome is a devDep of `drawio-mcp-server` and pinned via the pnpm catalog.
+8. **Lint enforcement (Biome).** `biome check src/` runs as part of `pnpm --filter drawio-mcp-server lint` and enforces `noConsole` for `src/**` with the per-file overrides matching rule 3. Biome is a devDep of `drawio-mcp-server` and pinned via the pnpm catalog. `noConsole` covers `console.*` only, so `src/stream-write-discipline.test.ts` additionally scans `src/**` for raw `process.(stdout|stderr).write` outside the rule-3 allowlist and fails on any hit.
 
 ## Codebase navigation
 
