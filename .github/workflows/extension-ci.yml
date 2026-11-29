@@ -12,6 +12,9 @@ on:
       - 'packages/drawio-mcp-extension/**'
       - 'packages/drawio-mcp-plugin/**'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
