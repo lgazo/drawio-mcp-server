@@ -97,6 +97,39 @@ describe("isAllowedWebSocketHost (DNS-rebinding guard)", () => {
       false,
     );
   });
+
+  test("configured allowed host accepted regardless of port", () => {
+    expect(
+      isAllowedWebSocketHost("myserver.lan:3333", "0.0.0.0", [
+        "myserver.lan",
+      ]),
+    ).toBe(true);
+    expect(
+      isAllowedWebSocketHost("myserver.lan:8443", undefined, ["myserver.lan"]),
+    ).toBe(true);
+    expect(isAllowedWebSocketHost("myserver.lan", undefined, [
+      "myserver.lan",
+    ])).toBe(true);
+  });
+
+  test("unconfigured names still rejected with allowed hosts present", () => {
+    expect(
+      isAllowedWebSocketHost("rebind.attacker.example.com:3333", "0.0.0.0", [
+        "myserver.lan",
+      ]),
+    ).toBe(false);
+    expect(
+      isAllowedWebSocketHost("myserver.lan.evil.example.com:3333", undefined, [
+        "myserver.lan",
+      ]),
+    ).toBe(false);
+  });
+
+  test("allowed host comparison is exact, not suffix-based", () => {
+    expect(
+      isAllowedWebSocketHost("lan:3333", undefined, ["myserver.lan"]),
+    ).toBe(false);
+  });
 });
 
 describe("isAllowedWebSocketOrigin (policy unit)", () => {
@@ -213,6 +246,34 @@ describe("WebSocket handshake hardening (CSWSH / DNS rebinding)", () => {
         Origin: "http://localhost:3000",
       }),
     ).toBe(403);
+  });
+
+  it("accepts a configured --allowed-host name in the Host header", async () => {
+    const started = await startApp({ allowedHosts: ["myserver.lan"] });
+    try {
+      expect(
+        await upgradeResult(started.port, {
+          Host: `myserver.lan:${started.port}`,
+          Origin: "chrome-extension://abcdefghijklmnop",
+        }),
+      ).toBe("open");
+    } finally {
+      await started.app.close();
+    }
+  });
+
+  it("still rejects an unconfigured hostname when --allowed-host is set", async () => {
+    const started = await startApp({ allowedHosts: ["myserver.lan"] });
+    try {
+      expect(
+        await upgradeResult(started.port, {
+          Host: `rebind.attacker.example.com:${started.port}`,
+          Origin: "chrome-extension://abcdefghijklmnop",
+        }),
+      ).toBe(403);
+    } finally {
+      await started.app.close();
+    }
   });
 });
 

@@ -9,6 +9,7 @@ import {
   parseTransports,
   parseWebSocketUrlValue,
   parseHostValue,
+  parseAllowedHostValue,
   parseLoggerValue,
   envToArgs,
   defaultConfig,
@@ -1004,6 +1005,80 @@ describe("parseConfig --cors-origin", () => {
   });
 });
 
+describe("parseAllowedHostValue", () => {
+  test("valid hostname returned lowercased", () => {
+    expect(parseAllowedHostValue("MyServer.LAN")).toBe("myserver.lan");
+  });
+
+  test("valid multi-label hostname accepted", () => {
+    expect(parseAllowedHostValue("host.example.com")).toBe("host.example.com");
+  });
+
+  test("undefined input returns Error", () => {
+    expect(parseAllowedHostValue(undefined)).toBeInstanceOf(Error);
+  });
+
+  test("empty input returns Error", () => {
+    expect(parseAllowedHostValue("")).toBeInstanceOf(Error);
+  });
+
+  test("URL with scheme returns Error", () => {
+    expect(parseAllowedHostValue("http://myserver.lan")).toBeInstanceOf(Error);
+  });
+
+  test("value with port returns Error", () => {
+    expect(parseAllowedHostValue("myserver.lan:3333")).toBeInstanceOf(Error);
+  });
+
+  test("value with path returns Error", () => {
+    expect(parseAllowedHostValue("myserver.lan/path")).toBeInstanceOf(Error);
+  });
+
+  test("garbage returns Error", () => {
+    expect(parseAllowedHostValue("not a hostname")).toBeInstanceOf(Error);
+  });
+});
+
+describe("parseConfig --allowed-host", () => {
+  test("--allowed-host stores the hostname", () => {
+    const result = parseConfig(["--allowed-host", "myserver.lan"]);
+    expect((result as ServerConfig).allowedHosts).toEqual(["myserver.lan"]);
+  });
+
+  test("--allowed-host is repeatable and keeps order", () => {
+    const result = parseConfig([
+      "--allowed-host",
+      "myserver.lan",
+      "--allowed-host",
+      "other.example.com",
+    ]);
+    expect((result as ServerConfig).allowedHosts).toEqual([
+      "myserver.lan",
+      "other.example.com",
+    ]);
+  });
+
+  test("--allowed-host lowercases the value", () => {
+    const result = parseConfig(["--allowed-host", "MyServer.LAN"]);
+    expect((result as ServerConfig).allowedHosts).toEqual(["myserver.lan"]);
+  });
+
+  test("--allowed-host rejects an invalid hostname", () => {
+    const result = parseConfig(["--allowed-host", "myserver.lan:3333"]);
+    expect(result).toBeInstanceOf(Error);
+  });
+
+  test("--allowed-host requires a value", () => {
+    const result = parseConfig(["--allowed-host"]);
+    expect(result).toBeInstanceOf(Error);
+  });
+
+  test("omitting --allowed-host leaves allowedHosts undefined", () => {
+    const result = parseConfig([]);
+    expect((result as ServerConfig).allowedHosts).toBeUndefined();
+  });
+});
+
 describe("envToArgs cors/export", () => {
   test("DRAWIO_MCP_CORS_ORIGINS splits on commas", () => {
     const args = envToArgs({
@@ -1020,6 +1095,18 @@ describe("envToArgs cors/export", () => {
   test("DRAWIO_MCP_EXPORT_DIR maps to --export-dir", () => {
     const args = envToArgs({ DRAWIO_MCP_EXPORT_DIR: "/data/exports" });
     expect(args).toEqual(["--export-dir", "/data/exports"]);
+  });
+
+  test("DRAWIO_MCP_ALLOWED_HOSTS splits on commas", () => {
+    const args = envToArgs({
+      DRAWIO_MCP_ALLOWED_HOSTS: "myserver.lan, other.example.com",
+    });
+    expect(args).toEqual([
+      "--allowed-host",
+      "myserver.lan",
+      "--allowed-host",
+      "other.example.com",
+    ]);
   });
 
   test("CLI flags win over env vars", () => {
