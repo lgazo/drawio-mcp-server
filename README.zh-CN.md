@@ -14,8 +14,10 @@
 
 ## 核心亮点
 
+- 安全加固（GHSA-c583-5mg8-qmwc / GHSA-r9h6-wmq3-mvjv）：扩展 WebSocket 握手现在会校验 `Host` 与 `Origin` 请求头——跨站页面、伪造主机和不透明的 `null` origin 会被以 403 拒绝；不带请求头的非浏览器客户端需要新的 `--allow-headerless-ws-clients` 标志 ![v2.6.0](https://img.shields.io/badge/v2.6.0-blue)
+- `export-diagram` 现在会在导出前重新校验后台标签页中页面的视图，因此导出结果不会再捕获到过期的视图
 - 安全加固（GHSA-jvqm-g5ch-jh76）：HTTP 传输默认绑定 `127.0.0.1`，未配置 `--cors-origin` 时不发送任何 CORS 头，`/mcp` 会校验 `Host`/`Origin` 请求头，`export-diagram` 的写入被限制在导出目录内（`--export-dir`，默认为 XDG 数据目录） ![v2.5.0](https://img.shields.io/badge/v2.5.0-blue)
-- 浏览器扩展界面与文档已本地化为简体中文 ![v2.4.0](https://img.shields.io/badge/v2.4.0-blue)
+- 浏览器扩展界面与文档已本地化为简体中文
 - Claude Code 插件：执行 `/plugin marketplace add lgazo/drawio-mcp-server` 后执行 `/plugin install drawio`，附带 `/drawio-open` 和 `/drawio-status` 斜杠命令
 - `npx drawio-mcp-server install <host>` 会为 `claude-code`、`claude-desktop`、`codex`、`zed`、`opencode` 或 `all` 写入相应的 MCP 配置
 - 文档持久化工具：`set-document-title` 和 `save-document`
