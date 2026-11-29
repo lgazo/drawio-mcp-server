@@ -100,16 +100,14 @@ describe("isAllowedWebSocketHost (DNS-rebinding guard)", () => {
 
   test("configured allowed host accepted regardless of port", () => {
     expect(
-      isAllowedWebSocketHost("myserver.lan:3333", "0.0.0.0", [
-        "myserver.lan",
-      ]),
+      isAllowedWebSocketHost("myserver.lan:3333", "0.0.0.0", ["myserver.lan"]),
     ).toBe(true);
     expect(
       isAllowedWebSocketHost("myserver.lan:8443", undefined, ["myserver.lan"]),
     ).toBe(true);
-    expect(isAllowedWebSocketHost("myserver.lan", undefined, [
-      "myserver.lan",
-    ])).toBe(true);
+    expect(
+      isAllowedWebSocketHost("myserver.lan", undefined, ["myserver.lan"]),
+    ).toBe(true);
   });
 
   test("unconfigured names still rejected with allowed hosts present", () => {

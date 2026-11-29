@@ -64,11 +64,10 @@ describe("deriveAllowedHosts", () => {
   });
 
   test("multiple allowed hosts keep order", () => {
-    const hosts = deriveAllowedHosts(
-      "127.0.0.1",
-      3000,
-      ["myserver.lan", "other.example.com"],
-    );
+    const hosts = deriveAllowedHosts("127.0.0.1", 3000, [
+      "myserver.lan",
+      "other.example.com",
+    ]);
     expect(hosts).toEqual([
       "localhost",
       "localhost:3000",
