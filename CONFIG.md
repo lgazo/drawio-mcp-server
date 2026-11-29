@@ -12,8 +12,9 @@ Every CLI flag has a matching environment variable. CLI flags take precedence ov
 | `--transport` | `DRAWIO_MCP_TRANSPORT` | Transport type: `stdio`, `http`, or `stdio,http` | `stdio` |
 | `--asset-path` | `DRAWIO_MCP_ASSET_PATH` | Custom path for downloaded assets | - |
 | `--host` | `DRAWIO_MCP_HOST` | Explicit IPv4 or IPv6 bind address for all server endpoints (HTTP, WebSocket) | `127.0.0.1` |
-| `--cors-origin <origin>` | `DRAWIO_MCP_CORS_ORIGINS` | Allowed browser origin for HTTP routes (repeatable; comma-separated in the env var) | none (no CORS headers) |
+| `--cors-origin <origin>` | `DRAWIO_MCP_CORS_ORIGINS` | Allowed browser origin for HTTP routes and the WebSocket handshake (repeatable; comma-separated in the env var) | none (no CORS headers) |
 | `--export-dir <path>` | `DRAWIO_MCP_EXPORT_DIR` | Directory that `export-diagram` may write files to | per-OS data dir |
+| `--allow-headerless-ws-clients` | `DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS` | Allow WebSocket clients that send no `Origin` header (non-browser tooling such as scripts and test harnesses) | disabled |
 | `--websocket-url` | `DRAWIO_MCP_WEBSOCKET_URL` | Override WebSocket URL advertised to the editor (must be `ws://` or `wss://`) | derived from page |
 | `--logger` | `DRAWIO_MCP_LOGGER` | Logger mode: `console` (writes to stderr) or `mcp-server` (sends MCP `notifications/message`). The legacy underscore form `mcp_server` is also accepted as a value alias. | `console` |
 | `--tls` | `DRAWIO_MCP_TLS` | Enable TLS on HTTP and WebSocket endpoints (off by default) | disabled |
@@ -75,6 +76,17 @@ drawio-mcp-server --transport http \
 ```
 
 WebSocket connections (browser extension, plugin) never need CORS.
+
+## WebSocket handshake origin policy
+
+The extension WebSocket bridge validates every upgrade handshake (GHSA-c583-5mg8-qmwc, GHSA-r9h6-wmq3-mvjv): the `Host` header's hostname must be a loopback name or the configured bind address (DNS-rebinding guard; the port is ignored so proxied setups like the dev HTTPS proxy keep working), and the `Origin` header must be one of:
+
+- a browser extension scheme (`chrome-extension:`, `moz-extension:`, `safari-web-extension:`) — the shipped extension;
+- `file:` — the draw.io desktop plugin;
+- a loopback `http(s)` page — the built-in editor at `http://localhost:<httpPort>`;
+- any origin configured with `--cors-origin` — e.g. `https://app.diagrams.net` when the drawio-mcp-plugin runs on a hosted drawio instance.
+
+Anything else — including a cross-site web page (`https://evil.example`) and the opaque `null` origin — is refused with `403`. Clients that send no `Origin` header at all are non-browser tooling (scripts, test harnesses); they are refused by default and allowed only with `--allow-headerless-ws-clients`.
 
 ## Export directory
 

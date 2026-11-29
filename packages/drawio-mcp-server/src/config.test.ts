@@ -1044,3 +1044,38 @@ describe("parseConfig --export-dir", () => {
     expect(result).toBeInstanceOf(Error);
   });
 });
+
+describe("parseConfig --allow-headerless-ws-clients", () => {
+  test("defaults to off (field absent)", () => {
+    const result = parseConfig([]);
+    expect((result as ServerConfig).allowHeaderlessWsClients).toBeUndefined();
+  });
+
+  test("bare flag opts in", () => {
+    const result = parseConfig(["--allow-headerless-ws-clients"]);
+    expect((result as ServerConfig).allowHeaderlessWsClients).toBe(true);
+  });
+
+  test("explicit =true opts in", () => {
+    const result = parseConfig(["--allow-headerless-ws-clients=true"]);
+    expect((result as ServerConfig).allowHeaderlessWsClients).toBe(true);
+  });
+
+  test("explicit =false turns it back off", () => {
+    const result = parseConfig([
+      "--allow-headerless-ws-clients=true",
+      "--allow-headerless-ws-clients=false",
+    ]);
+    expect((result as ServerConfig).allowHeaderlessWsClients).toBeUndefined();
+  });
+
+  test("DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS maps to the flag", () => {
+    const args = envToArgs({ DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS: "true" });
+    expect(args).toEqual(["--allow-headerless-ws-clients"]);
+  });
+
+  test("DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS ignores non-true", () => {
+    const args = envToArgs({ DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS: "no" });
+    expect(args).toEqual([]);
+  });
+});

@@ -14,8 +14,9 @@
 | `--transport` | `DRAWIO_MCP_TRANSPORT` | 传输类型：`stdio`、`http` 或 `stdio,http` | `stdio` |
 | `--asset-path` | `DRAWIO_MCP_ASSET_PATH` | 已下载资源的自定义路径 | - |
 | `--host` | `DRAWIO_MCP_HOST` | 所有服务器端点（HTTP、WebSocket）显式使用的 IPv4 或 IPv6 绑定地址 | `127.0.0.1` |
-| `--cors-origin <origin>` | `DRAWIO_MCP_CORS_ORIGINS` | 允许访问 HTTP 路由的浏览器来源（可重复；环境变量中用逗号分隔） | 无（不发送 CORS 头） |
+| `--cors-origin <origin>` | `DRAWIO_MCP_CORS_ORIGINS` | 允许访问 HTTP 路由和 WebSocket 握手的浏览器来源（可重复；环境变量中用逗号分隔） | 无（不发送 CORS 头） |
 | `--export-dir <path>` | `DRAWIO_MCP_EXPORT_DIR` | `export-diagram` 可写入文件的目录 | 各操作系统的数据目录 |
+| `--allow-headerless-ws-clients` | `DRAWIO_MCP_ALLOW_HEADERLESS_WS_CLIENTS` | 允许不发送 `Origin` 头的 WebSocket 客户端（脚本、测试工具等非浏览器客户端） | 禁用 |
 | `--websocket-url` | `DRAWIO_MCP_WEBSOCKET_URL` | 覆盖向编辑器通告的 WebSocket URL（必须为 `ws://` 或 `wss://`） | 从页面推导 |
 | `--logger` | `DRAWIO_MCP_LOGGER` | 日志记录器模式：`console`（写入 stderr）或 `mcp-server`（发送 MCP `notifications/message`）。同时接受旧的下划线形式 `mcp_server` 作为值别名。 | `console` |
 | `--tls` | `DRAWIO_MCP_TLS` | 在 HTTP 和 WebSocket 端点上启用 TLS（默认关闭） | 禁用 |
@@ -77,6 +78,17 @@ drawio-mcp-server --transport http \
 ```
 
 WebSocket 连接（浏览器扩展、插件）从不需要 CORS。
+
+## WebSocket 握手来源策略
+
+扩展 WebSocket 桥接会校验每一个升级握手（GHSA-c583-5mg8-qmwc、GHSA-r9h6-wmq3-mvjv）：`Host` 头的主机名必须是回环名称或配置的绑定地址（防御 DNS 重绑定；忽略端口，以便开发用 HTTPS 代理等代理部署继续可用），且 `Origin` 头必须是以下之一：
+
+- 浏览器扩展协议（`chrome-extension:`、`moz-extension:`、`safari-web-extension:`）——自带的浏览器扩展；
+- `file:`——draw.io 桌面版插件；
+- 回环 `http(s)` 页面——位于 `http://localhost:<httpPort>` 的内置编辑器；
+- 通过 `--cors-origin` 配置的任意来源——例如在托管 drawio 实例上运行 drawio-mcp-plugin 时的 `https://app.diagrams.net`。
+
+其他一切——包括跨站网页（`https://evil.example`）和透明的 `null` 来源——都会被拒绝并返回 `403`。完全不发送 `Origin` 头的客户端属于非浏览器工具（脚本、测试框架）：默认被拒绝，仅在设置 `--allow-headerless-ws-clients` 后才被允许。
 
 ## 导出目录
 

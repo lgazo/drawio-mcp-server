@@ -153,7 +153,9 @@ describe("graceful shutdown releases WebSocket port", () => {
     const portTaken = await waitForPortHeld(extensionPort, HOST, 5000);
     expect(portTaken).toBe(true);
 
-    const ws = new WebSocket(`ws://${HOST}:${extensionPort}`);
+    const ws = new WebSocket(`ws://${HOST}:${extensionPort}`, {
+      headers: { Origin: "http://localhost:3000" },
+    });
     await new Promise<void>((resolve, reject) => {
       ws.once("open", () => resolve());
       ws.once("error", reject);

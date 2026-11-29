@@ -109,7 +109,7 @@ For any deployment beyond a single-user localhost setup:
 
 The following are known behaviours and are **not** treated as vulnerabilities:
 
-- The HTTP MCP transport and WebSocket endpoint have no built-in authentication. This is by design; authentication is expected to be provided by the surrounding deployment. The `/mcp` transport validates the `Host` header against the bind host and — when `--cors-origin` is configured — browser `Origin` headers, and emits no CORS headers by default.
+- The HTTP MCP transport and WebSocket endpoint have no built-in authentication. This is by design; authentication is expected to be provided by the surrounding deployment. The `/mcp` transport validates the `Host` header against the bind host and — when `--cors-origin` is configured — browser `Origin` headers, and emits no CORS headers by default. The WebSocket handshake enforces the same guard (GHSA-c583-5mg8-qmwc, GHSA-r9h6-wmq3-mvjv): `Host` must match the bind identities, and `Origin` must be a browser extension scheme, `file:`, a loopback `http(s)` page, or a configured `--cors-origin`; clients sending no `Origin` header are refused unless `--allow-headerless-ws-clients` is set.
 - `--tls-auto` produces certificates that browsers do not trust by default. This is inherent to self-signed CAs.
 - MCP tools can arbitrarily modify the current diagram. Callers are trusted; there is no per-tool authorisation model.
 
