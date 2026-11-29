@@ -814,18 +814,38 @@ describe("real environment/export-diagram", () => {
     expect(liveView.scrollLeft).toBeGreaterThan(0);
     expect(liveView.scrollTop).toBeGreaterThan(0);
 
-    const exportSvg = async () => {
+    const exportSvg = async (extraOptions: Record<string, unknown> = {}) => {
       const result = await callToolRaw(context, "export-diagram", {
         target_page: { id: pageA.id },
         format: "svg",
+        ...extraOptions,
       });
       const svg = findText(result.content as TextContent[], "<svg")?.text;
       expect(svg).toBeDefined();
       return svg!;
     };
 
+    const exportPng = async () => {
+      const result = await callToolRaw(context, "export-diagram", {
+        target_page: { id: pageA.id },
+        format: "png",
+      });
+      const content = result.content as ImageContent[];
+      const imageContent = content.find((item) => item.type === "image");
+      expect(imageContent).toBeDefined();
+      const metaContent = content.find(
+        (item) =>
+          item.type === "text" &&
+          (item.text as string | undefined)?.includes("Exported png"),
+      ) as TextContent | undefined;
+      expect(metaContent).toBeDefined();
+      return parseDimensions(metaContent!.text!);
+    };
+
     // Reference: page A exported while it is the current page.
     const referenceSvg = await exportSvg();
+    const referenceEmbeddedSvg = await exportSvg({ embed_xml: true });
+    const referencePng = await exportPng();
 
     // Switch to B so A's view state is saved and A becomes a background page.
     await selectPage(pageB.id);
@@ -836,6 +856,8 @@ describe("real environment/export-diagram", () => {
     expect(unwrapToolPayload<PageRef>(nowCurrentPayload).id).toBe(pageB.id);
 
     const backgroundSvg = await exportSvg();
+    const backgroundEmbeddedSvg = await exportSvg({ embed_xml: true });
+    const backgroundPng = await exportPng();
 
     const describeSvg = (svg: string) =>
       context.page.evaluate((markup) => {
@@ -866,6 +888,21 @@ describe("real environment/export-diagram", () => {
       const reference = await describeSvg(referenceSvg);
       expect(reference.rects.length).toBeGreaterThanOrEqual(2);
       expect(await describeSvg(backgroundSvg)).toEqual(reference);
+
+      // embed_xml renders through a fresh export graph; it must match the
+      // current-page reference geometry. (The embedded mxfile carries every
+      // page's XML, so text-level "B One" exclusion does not apply here.)
+      expect(referenceEmbeddedSvg).toContain("mxfile");
+      expect(backgroundEmbeddedSvg).toContain("A One");
+      expect(backgroundEmbeddedSvg).toContain("mxfile");
+      expect(await describeSvg(backgroundEmbeddedSvg)).toEqual(
+        await describeSvg(referenceEmbeddedSvg),
+      );
+
+      // exportToCanvas reads cell states directly; the background PNG must
+      // match the current-page PNG pixel dimensions.
+      expect(backgroundPng.width).toBe(referencePng.width);
+      expect(backgroundPng.height).toBe(referencePng.height);
     } finally {
       await selectPage(pageA.id);
     }

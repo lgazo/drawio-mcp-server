@@ -806,7 +806,9 @@ describe("shared tool registry", () => {
       expect(ui.selectPage).not.toHaveBeenCalled();
       expect(ui.updatePageRoot).toHaveBeenCalledWith(targetPage);
       expect(tempGraph.setViewState).toHaveBeenCalledWith(targetPage.viewState);
-      expect(tempGraph.view.revalidate).toHaveBeenCalledTimes(1);
+      // Revalidation is deferred to the export paths: a background
+      // mutation must not trigger the full synchronous render.
+      expect(tempGraph.view.revalidate).not.toHaveBeenCalled();
       expect(targetPage.needsUpdate).toBe(true);
       expect(targetPage.graphModelNode).toBeNull();
       expect(targetPage.setDiagramModified).toHaveBeenCalledWith(true);
