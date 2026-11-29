@@ -88,7 +88,7 @@ WebSocket 连接（浏览器扩展、插件）从不需要 CORS。
 - 回环 `http(s)` 页面——位于 `http://localhost:<httpPort>` 的内置编辑器；
 - 通过 `--cors-origin` 配置的任意来源——例如在托管 drawio 实例上运行 drawio-mcp-plugin 时的 `https://app.diagrams.net`。
 
-其他一切——包括跨站网页（`https://attacker.example.com`）和透明的 `null` 来源——都会被拒绝并返回 `403`。完全不发送 `Origin` 头的客户端属于非浏览器工具（脚本、测试框架）：默认被拒绝，仅在设置 `--allow-headerless-ws-clients` 后才被允许。
+任何其他来源都会被拒绝并返回 `403`。完全不发送 `Origin` 头的客户端属于非浏览器工具（脚本、测试框架）：默认被拒绝，仅在设置 `--allow-headerless-ws-clients` 后才被允许。
 
 ## 导出目录
 
