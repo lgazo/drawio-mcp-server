@@ -15,12 +15,22 @@ import type { Logger } from "../types.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const DRAWIO_GITHUB_API =
-  "https://api.github.com/repos/jgraph/drawio/releases/latest";
+  "https://api.github.com/repos/jgraph/drawio/releases?per_page=10";
 
-// Stable redirect to the latest release asset; no API call, so it is not
-// subject to the unauthenticated rate limit that hosted CI runners share.
-const DRAWIO_LATEST_WAR_URL =
-  "https://github.com/jgraph/drawio/releases/latest/download/draw.war";
+// Upstream stopped attaching draw.war to releases after v33.0.2, so the
+// /releases/latest/download redirect 404s. When the API is unavailable we pin
+// the newest release known to ship the artifact.
+const DRAWIO_WAR_FALLBACK_URL =
+  "https://github.com/jgraph/drawio/releases/download/v33.0.2/draw.war";
+
+interface GithubReleaseAsset {
+  readonly name?: string;
+  readonly browser_download_url?: string;
+}
+
+interface GithubRelease {
+  readonly assets?: readonly GithubReleaseAsset[];
+}
 
 export async function getLatestWarUrl(): Promise<string> {
   const headers: Record<string, string> = {
@@ -35,21 +45,23 @@ export async function getLatestWarUrl(): Promise<string> {
   try {
     response = await fetch(DRAWIO_GITHUB_API, { headers });
   } catch {
-    return DRAWIO_LATEST_WAR_URL;
+    return DRAWIO_WAR_FALLBACK_URL;
   }
 
   if (!response.ok) {
     // 403/429 mean the shared runner IP exhausted the anonymous quota;
-    // the direct latest-asset URL serves the same artifact.
-    return DRAWIO_LATEST_WAR_URL;
+    // the pinned release URL serves the same artifact.
+    return DRAWIO_WAR_FALLBACK_URL;
   }
 
-  const data = await response.json();
-  const warAsset = data.assets?.find(
-    (asset: { name: string }) => asset.name === "draw.war",
-  );
+  const releases = (await response.json()) as unknown;
+  const warAsset = (
+    Array.isArray(releases) ? releases : ([] as GithubRelease[])
+  )
+    .flatMap((release: GithubRelease) => release.assets ?? [])
+    .find((asset: GithubReleaseAsset) => asset.name === "draw.war");
 
-  return warAsset?.browser_download_url ?? DRAWIO_LATEST_WAR_URL;
+  return warAsset?.browser_download_url ?? DRAWIO_WAR_FALLBACK_URL;
 }
 
 export async function downloadFile(
