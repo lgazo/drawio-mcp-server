@@ -3,16 +3,27 @@ import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { getLatestWarUrl } from "./downloader.js";
 
 const FALLBACK_URL =
-  "https://github.com/jgraph/drawio/releases/latest/download/draw.war";
+  "https://github.com/jgraph/drawio/releases/download/v33.0.2/draw.war";
 
-const releasePayload = {
-  assets: [
-    {
-      name: "draw.war",
-      browser_download_url: "https://example.test/draw.war",
-    },
-  ],
-};
+const releasesWithWar = [
+  {
+    tag_name: "v33.0.8",
+    assets: [],
+  },
+  {
+    tag_name: "v33.0.7",
+    assets: [],
+  },
+  {
+    tag_name: "v33.0.2",
+    assets: [
+      {
+        name: "draw.war",
+        browser_download_url: "https://example.test/draw.war",
+      },
+    ],
+  },
+];
 
 describe("getLatestWarUrl", () => {
   const originalFetch = globalThis.fetch;
@@ -28,10 +39,10 @@ describe("getLatestWarUrl", () => {
     jest.restoreAllMocks();
   });
 
-  function mockFetch(status = 200) {
+  function mockFetch(status = 200, payload: unknown = releasesWithWar) {
     const fetchMock = jest.fn(
       async (_url: string | URL | Request, _init?: RequestInit) =>
-        new Response(JSON.stringify(status === 200 ? releasePayload : {}), {
+        new Response(JSON.stringify(status === 200 ? payload : {}), {
           status,
           headers: { "content-type": "application/json" },
         }),
@@ -64,7 +75,18 @@ describe("getLatestWarUrl", () => {
     ).toBeUndefined();
   });
 
-  it("returns the asset URL advertised by the API", async () => {
+  it("queries the release list, not only the latest release", async () => {
+    delete process.env.GITHUB_TOKEN;
+    const fetchMock = mockFetch();
+
+    await getLatestWarUrl();
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "https://api.github.com/repos/jgraph/drawio/releases?per_page=10",
+    );
+  });
+
+  it("returns the newest release that still ships draw.war", async () => {
     delete process.env.GITHUB_TOKEN;
     mockFetch();
 
@@ -73,14 +95,21 @@ describe("getLatestWarUrl", () => {
     );
   });
 
-  it("falls back to the latest asset URL when the API is rate limited", async () => {
+  it("falls back to the last known draw.war release when no listed release ships it", async () => {
+    delete process.env.GITHUB_TOKEN;
+    mockFetch(200, [{ tag_name: "v33.0.8", assets: [] }]);
+
+    await expect(getLatestWarUrl()).resolves.toBe(FALLBACK_URL);
+  });
+
+  it("falls back to the last known draw.war release when the API is rate limited", async () => {
     delete process.env.GITHUB_TOKEN;
     mockFetch(403);
 
     await expect(getLatestWarUrl()).resolves.toBe(FALLBACK_URL);
   });
 
-  it("falls back to the latest asset URL when the API is unreachable", async () => {
+  it("falls back to the last known draw.war release when the API is unreachable", async () => {
     delete process.env.GITHUB_TOKEN;
     globalThis.fetch = jest.fn(async () => {
       throw new Error("network down");
