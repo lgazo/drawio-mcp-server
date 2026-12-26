@@ -8,6 +8,10 @@ export async function atomicWrite(
   contents: string,
 ): Promise<void> {
   const dir = dirname(target);
+  // Zed (and other hosts) may not have created their config directory yet
+  // (e.g. Windows `%APPDATA%\Zed` before Zed's first run), so a first
+  // install would otherwise fail with ENOENT.
+  await fs.mkdir(dir, { recursive: true });
   const tmp = join(
     dir,
     `.${basename(target)}.${process.pid}.${Date.now()}.tmp`,
