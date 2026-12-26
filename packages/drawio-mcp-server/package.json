@@ -55,15 +55,15 @@
   },
   "packageManager": "pnpm@10.8.1",
   "dependencies": {
-    "@hono/node-server": "2.1.11",
-    "@modelcontextprotocol/ext-apps": "^2.0.4",
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@hono/node-server": "2.2.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "cachedir": "2.4.0",
-    "hono": "4.13.21",
+    "hono": "4.13.28",
     "nanoid": "5.1.16",
     "node-forge": "catalog:",
     "unzipper": "0.12.5",
-    "ws": "8.22.0",
+    "ws": "8.23.4",
     "zod": "4.6.6"
   },
   "devDependencies": {
