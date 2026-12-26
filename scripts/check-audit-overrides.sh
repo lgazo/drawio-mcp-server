@@ -2,11 +2,17 @@
 # Check whether each pnpm override in pnpm-workspace.yaml is still needed.
 #
 # An override is "still needed" when removing it reintroduces a vulnerability
-# (pnpm audit fails without it). For every override the script:
+# (pnpm audit reports it without the override). For every override the script:
 #   1. removes the override from pnpm-workspace.yaml
 #   2. re-resolves the lockfile (pnpm install --lockfile-only)
 #   3. runs pnpm audit
 #   4. restores the original pnpm-workspace.yaml and pnpm-lock.yaml
+#
+# The audit runs at `low` by default, not at the `moderate` release gate: an
+# override that holds a dependency at its patched version is needed whenever
+# dropping it brings back any advisory at all, including a low one. Use
+# AUDIT_LEVEL=moderate to judge overrides by the release gate alone, which
+# will then call those low-only pins obsolete.
 #
 # Exit codes:
 #   0 - all overrides are still needed (or there are none)
@@ -19,7 +25,7 @@ set -euo pipefail
 
 WORKSPACE_FILE="pnpm-workspace.yaml"
 LOCKFILE="pnpm-lock.yaml"
-AUDIT_LEVEL="${AUDIT_LEVEL:-moderate}"
+AUDIT_LEVEL="${AUDIT_LEVEL:-low}"
 
 if [[ ! -f "$WORKSPACE_FILE" || ! -f "$LOCKFILE" ]]; then
   echo "error: run from the repository root ($WORKSPACE_FILE and $LOCKFILE required)" >&2
