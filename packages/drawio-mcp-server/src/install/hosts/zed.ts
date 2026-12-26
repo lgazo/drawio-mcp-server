@@ -1,17 +1,59 @@
 import { existsSync, promises as fs } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { homedir, platform } from "node:os";
+import { posix, win32 } from "node:path";
 import { applyEdits, modify, parse } from "jsonc-parser";
 import type { HostAdapter, McpEntry } from "../types.js";
+
+export function resolveZedPath(
+  plat: NodeJS.Platform,
+  home: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (plat !== "win32")
+    return posix.join(home, ".config", "zed", "settings.json");
+
+  const appData = env.APPDATA?.replaceAll("/", "\\");
+  if (!appData) return undefined;
+
+  // Validate extended-length drive and UNC paths in their ordinary form.
+  const directory = appData
+    .replace(/^\\\\\?\\UNC\\/i, "\\\\")
+    .replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
+  if (
+    !win32.isAbsolute(directory) ||
+    win32.parse(directory).root.length <= 1 ||
+    directory.startsWith("\\\\.\\")
+  ) {
+    return undefined;
+  }
+
+  for (const character of directory.replace(/^[a-z]:/i, "")) {
+    if (character.charCodeAt(0) < 32 || '<>:"|?*'.includes(character)) {
+      return undefined;
+    }
+  }
+  return win32.join(appData, "Zed", "settings.json");
+}
+
+function defaultPath(): string | undefined {
+  return resolveZedPath(platform(), homedir(), process.env);
+}
 
 export const zedAdapter: HostAdapter = {
   id: "zed",
   displayName: "Zed",
   defaultPaths() {
-    return [join(homedir(), ".config", "zed", "settings.json")];
+    const path = defaultPath();
+    if (!path) {
+      throw new Error(
+        "Cannot resolve Zed settings without a valid absolute APPDATA path. Use --config-path to specify the settings file.",
+      );
+    }
+    return [path];
   },
   async detect() {
-    return existsSync(zedAdapter.defaultPaths()[0]) ? "installed" : "absent";
+    const path = defaultPath();
+    return path && existsSync(path) ? "installed" : "absent";
   },
   async read(path: string) {
     return existsSync(path) ? fs.readFile(path, "utf8") : "";
