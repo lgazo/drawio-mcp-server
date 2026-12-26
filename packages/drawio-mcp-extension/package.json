@@ -32,7 +32,7 @@
   ],
   "author": "Ladislav Gazo",
   "license": "MIT",
-  "packageManager": "pnpm@10.8.1",
+  "packageManager": "pnpm@11.29.0",
   "dependencies": {
     "drawio-mcp-plugin": "workspace:*",
     "react": "19.1.0",
