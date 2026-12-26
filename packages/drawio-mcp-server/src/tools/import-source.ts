@@ -14,11 +14,20 @@ export interface ResolvedImportSource {
   filename?: string;
 }
 
+/**
+ * Upper bound for inflated payloads. Diagram data comes from the MCP client
+ * and may originate from untrusted files, so decompression must not let a
+ * tiny compressed payload expand into an unbounded (memory-exhausting)
+ * string. Exceeding the cap is treated like any other undecodable payload.
+ */
+export const MAX_INFLATED_BYTES = 64 * 1024 * 1024;
+
 /** Decodes draw.io's compressed form: base64 → raw deflate → URI encoding. */
 function inflateDrawioPayload(payload: string): string | null {
   try {
     const inflated = inflateRawSync(
       Buffer.from(payload.replace(/\s+/g, ""), "base64"),
+      { maxOutputLength: MAX_INFLATED_BYTES },
     ).toString("latin1");
     const decoded = decodeURIComponent(inflated);
     return decoded.trimStart().startsWith("<") ? decoded : null;
@@ -61,12 +70,19 @@ function decodeXmlEntities(value: string): string {
           return "'";
         case "amp":
           return "&";
-        default:
-          return String.fromCodePoint(
+        default: {
+          const code =
             entity[1] === "x"
               ? Number.parseInt(entity.slice(2), 16)
-              : Number.parseInt(entity.slice(1), 10),
-          );
+              : Number.parseInt(entity.slice(1), 10);
+          // Out-of-range or lone-surrogate references would throw in
+          // fromCodePoint; keep them verbatim so the input is still passed
+          // through and rejected by the XML parser, not by this decoder.
+          if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+            return _match;
+          }
+          return String.fromCodePoint(code);
+        }
       }
     },
   );
@@ -148,7 +164,9 @@ export function extractXmlFromPng(png: Buffer): string | null {
       if (type === "tEXt") {
         text = data.toString("latin1", nul + 1);
       } else if (type === "zTXt") {
-        text = inflateSync(data.subarray(nul + 2)).toString("latin1");
+        text = inflateSync(data.subarray(nul + 2), {
+          maxOutputLength: MAX_INFLATED_BYTES,
+        }).toString("latin1");
       } else {
         // iTXt: keyword\0 flag method language\0 translated\0 text
         const compressed = data[nul + 1] === 1;
@@ -158,7 +176,11 @@ export function extractXmlFromPng(png: Buffer): string | null {
           continue;
         }
         const body = data.subarray(transEnd + 1);
-        text = (compressed ? inflateSync(body) : body).toString("utf-8");
+        text = (
+          compressed
+            ? inflateSync(body, { maxOutputLength: MAX_INFLATED_BYTES })
+            : body
+        ).toString("utf-8");
       }
       const xml = decodeEmbeddedText(text);
       if (xml) {

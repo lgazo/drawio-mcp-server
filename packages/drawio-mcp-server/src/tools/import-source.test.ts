@@ -3,6 +3,7 @@ import { deflateRawSync, deflateSync } from "node:zlib";
 import { describe, expect, it } from "@jest/globals";
 
 import {
+  MAX_INFLATED_BYTES,
   decompressDiagramXml,
   extractXmlFromPng,
   extractXmlFromSvg,
@@ -71,9 +72,21 @@ describe("extractXmlFromSvg", () => {
     expect(extractXmlFromSvg(drawioSvg(MXFILE))).toBe(MXFILE);
   });
 
+  it("keeps out-of-range numeric entities instead of throwing", () => {
+    const svg = `<svg content="&lt;mxfile&gt;&#x110000;&lt;/mxfile&gt;"></svg>`;
+    expect(extractXmlFromSvg(svg)).toBe("<mxfile>&#x110000;</mxfile>");
+  });
+
   it("reads an inline mxfile element", () => {
     expect(extractXmlFromSvg(`<svg><metadata>${MXFILE}</metadata></svg>`)).toBe(
       MXFILE,
+    );
+  });
+
+  it("keeps lone-surrogate numeric entities instead of throwing", () => {
+    const svg = `<svg content="&lt;mxGraphModel&gt;&#xD800;&lt;/mxGraphModel&gt;"></svg>`;
+    expect(extractXmlFromSvg(svg)).toBe(
+      "<mxGraphModel>&#xD800;</mxGraphModel>",
     );
   });
 
@@ -100,6 +113,14 @@ describe("extractXmlFromPng", () => {
     ]);
     const png = drawioPng([pngChunk("zTXt", data)]);
     expect(extractXmlFromPng(png)).toBe(MXFILE);
+  });
+
+  it("leaves zTXt chunks that would inflate past the cap unextracted", () => {
+    const data = Buffer.concat([
+      Buffer.from("mxfile\0\0", "latin1"),
+      deflateSync(Buffer.alloc(MAX_INFLATED_BYTES + 1024)),
+    ]);
+    expect(extractXmlFromPng(drawioPng([pngChunk("zTXt", data)]))).toBeNull();
   });
 
   it("ignores unrelated text chunks and non-PNG input", () => {
@@ -131,6 +152,14 @@ describe("decompressDiagramXml", () => {
 
   it("leaves undecodable payloads untouched", () => {
     const xml = '<mxfile><diagram id="p1">notbase64atall</diagram></mxfile>';
+    expect(decompressDiagramXml(xml)).toBe(xml);
+  });
+
+  it("leaves payloads that would inflate past the cap untouched", () => {
+    const bomb = deflateRawSync(
+      Buffer.alloc(MAX_INFLATED_BYTES + 1024),
+    ).toString("base64");
+    const xml = `<mxfile><diagram id="p1">${bomb}</diagram></mxfile>`;
     expect(decompressDiagramXml(xml)).toBe(xml);
   });
 });
