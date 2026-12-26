@@ -99,6 +99,39 @@ describe("resolveZedPath platform simulation", () => {
       posix.join(home, ".config", "zed", "settings.json"),
     );
   });
+
+  it.each(["linux", "freebsd"] as const)(
+    "honors an absolute XDG_CONFIG_HOME on %s",
+    (platform) => {
+      expect(
+        resolveZedPath(platform, "/home/fixture", {
+          XDG_CONFIG_HOME: "/custom/xdg",
+        }),
+      ).toBe("/custom/xdg/zed/settings.json");
+    },
+  );
+
+  it.each(["linux", "freebsd"] as const)(
+    "ignores a non-absolute XDG_CONFIG_HOME on %s",
+    (platform) => {
+      expect(
+        resolveZedPath(platform, "/home/fixture", {
+          XDG_CONFIG_HOME: "relative/xdg",
+        }),
+      ).toBe("/home/fixture/.config/zed/settings.json");
+      expect(
+        resolveZedPath(platform, "/home/fixture", { XDG_CONFIG_HOME: "" }),
+      ).toBe("/home/fixture/.config/zed/settings.json");
+    },
+  );
+
+  it("ignores XDG_CONFIG_HOME on non-XDG platforms", () => {
+    expect(
+      resolveZedPath("darwin", "/Users/fixture", {
+        XDG_CONFIG_HOME: "/custom/xdg",
+      }),
+    ).toBe("/Users/fixture/.config/zed/settings.json");
+  });
 });
 
 const describeWindows = process.platform === "win32" ? describe : describe.skip;

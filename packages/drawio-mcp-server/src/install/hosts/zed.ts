@@ -9,8 +9,18 @@ export function resolveZedPath(
   home: string,
   env: NodeJS.ProcessEnv,
 ): string | undefined {
-  if (plat !== "win32")
+  if (plat !== "win32") {
+    // Upstream Zed resolves its config directory via the `dirs` crate, which
+    // honors an absolute `$XDG_CONFIG_HOME` on Linux/FreeBSD and ignores the
+    // variable everywhere else (macOS uses `~/.config` unconditionally).
+    if (plat === "linux" || plat === "freebsd") {
+      const configHome = env.XDG_CONFIG_HOME;
+      if (configHome && posix.isAbsolute(configHome)) {
+        return posix.join(configHome, "zed", "settings.json");
+      }
+    }
     return posix.join(home, ".config", "zed", "settings.json");
+  }
 
   const appData = env.APPDATA?.replaceAll("/", "\\");
   if (!appData) return undefined;

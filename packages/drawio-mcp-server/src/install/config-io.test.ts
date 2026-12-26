@@ -29,6 +29,17 @@ describe("config-io", () => {
     );
   });
 
+  it("atomicWrite creates missing parent directories", async () => {
+    const target = join(dir, "nested", "deeper", "cfg.json");
+    await atomicWrite(target, "{}\n");
+    expect(readFileSync(target, "utf8")).toBe("{}\n");
+    expect(
+      readdirSync(join(dir, "nested", "deeper")).filter((f) =>
+        f.startsWith(".cfg.json."),
+      ),
+    ).toEqual([]);
+  });
+
   it("ensureBackup copies once and returns backup path", async () => {
     const target = join(dir, "cfg.json");
     writeFileSync(target, "orig");
