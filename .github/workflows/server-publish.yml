@@ -86,6 +86,8 @@ jobs:
           npm install --prefix "$tmp" "$PWD/$tarball"
           # The version banner is printed to stderr, so merge streams before grep.
           "$tmp/node_modules/.bin/drawio-mcp-server" --help 2>&1 | grep -F "Draw.io MCP Server ($VERSION)"
+          # Covers dependencies that only the installer imports; --print writes no files.
+          "$tmp/node_modules/.bin/drawio-mcp-server" install all --print > /dev/null
           rm -rf "$tmp" "$tarball"
 
       - name: Publish

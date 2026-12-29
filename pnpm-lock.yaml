@@ -185,15 +185,24 @@ importers:
       cachedir:
         specifier: 2.4.0
         version: 2.4.0
+      diff:
+        specifier: 8.0.4
+        version: 8.0.4
       hono:
         specifier: 4.13.28
         version: 4.13.28
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
       nanoid:
         specifier: 5.1.16
         version: 5.1.16
       node-forge:
         specifier: 'catalog:'
         version: 1.4.4
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
       unzipper:
         specifier: 0.12.5
         version: 0.12.5
@@ -231,9 +240,6 @@ importers:
       concurrently:
         specifier: 9.1.2
         version: 9.1.2
-      diff:
-        specifier: 8.0.4
-        version: 8.0.4
       drawio-mcp-dev-proxy:
         specifier: workspace:*
         version: link:../drawio-mcp-dev-proxy
@@ -252,18 +258,12 @@ importers:
       jest-environment-node:
         specifier: 30.2.0
         version: 30.2.0
-      jsonc-parser:
-        specifier: 3.3.1
-        version: 3.3.1
       prettier:
         specifier: 3.7.4
         version: 3.7.4
       rimraf:
         specifier: 6.1.3
         version: 6.1.3
-      smol-toml:
-        specifier: 1.9.1
-        version: 1.9.1
       ts-jest:
         specifier: 29.4.14
         version: 29.4.14(@babel/core@7.29.7(supports-color@8.1.1))(@jest/transform@30.2.0(supports-color@8.1.1))(@jest/types@30.5.1)(babel-jest@30.2.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(esbuild@0.25.12)(jest-util@30.5.1)(jest@30.2.0(@types/node@25.0.3)(node-notifier@10.0.1)(supports-color@8.1.1))(typescript@5.9.3)
